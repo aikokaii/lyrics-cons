@@ -7,21 +7,9 @@ import { isLite } from './perf';
  * - Pita cahaya digambar di <canvas> beresolusi rendah, lalu diperbesar CSS sehingga
  *   hasilnya lembut seperti pendaran, dan ringan untuk HP.
  * - Warna mengalir memutari layar (gradien dua warna yang berputar pelan).
- * - Tanpa audio: ketebalan pita = gabungan 3 gelombang sinus yang mengalir, lampu bernapas pelan.
- * - Dengan audio (Web Audio), tiap efek punya "tugas" sendiri supaya tidak saling bertabrakan:
- *   - BENTUK pita = spektrum lagu (equalizer). Bass di tengah bawah, makin ke atas makin tinggi
- *     nadanya, nada tertinggi di tengah atas (kiri & kanan simetris). Gelombang sinus diredam
- *     hampir habis supaya bentuk spektrumnya terbaca jelas.
- *   - KECERAHAN = ketukan bass (beat). Lonjakan energi bass di atas ambang adaptif → lampu
- *     berkedip terang lalu cepat mereda. Ketebalan keseluruhan hanya ikut sedikit.
- *   - ALIRAN warna = tetap pelan dan stabil, tidak ikut musik.
- * - Batas gelombang yang berputar: di beberapa bagian keliling layar, tinggi glow dibatasi (dijepit
- *   halus), jadi seluruh pita terlihat bergelombang besar. Bagian-bagian ini berputar pelan
- *   mengelilingi layar, sehingga gelombangnya tampak berjalan.
- * - Spektrum ditambahkan sama tebal ke semua lapisan pendaran (bukan dikalikan), jadi garis inti
- *   menunjukkan bentuk spektrum dengan tegas, sementara pendaran luar tetap lembut.
- * - Tiap pita frekuensi dinormalisasi terhadap puncaknya beberapa detik terakhir, jadi lagu pelan
- *   maupun keras tetap terlihat bergerak.
+ * - Posisi puncak dan lembah mengalir terus, terpisah dari kuat-lemahnya audio.
+ * - Volume mengatur cahaya dasar. Hentakan bass menaikkan puncak tanpa mengisi lembah.
+ * - Spektrum memperkaya bentuk puncak, dari bass di tengah bawah ke treble di tengah atas.
  *
  * Optimasi:
  * - Tiap lapisan digambar sebagai 4 bentuk utuh (satu per sisi layar), bukan ratusan garis.
@@ -63,58 +51,28 @@ const NORMALS: [number, number][] = [
 ];
 
 /** Jumlah pita frekuensi equalizer (skala log, dari F_MIN sampai F_MAX). */
-const BANDS = 40;
+const BANDS = 24;
 const F_MIN = 40;
 const F_MAX = 14000;
 const FFT_SIZE = 2048;
 
-/** Seberapa jauh spektrum mendorong pita ke dalam layar, dikali ketebalan dasar. */
-const SPEC_DEPTH = 2.4;
-/**
- * Kontras spektrum: > 1 membuat puncak lebih menonjol dibanding bagian yang sedang pelan,
- * jadi bentuknya terbaca sebagai "batang-batang" equalizer, bukan gundukan rata.
- */
-const SPEC_CONTRAST = 1.5;
+/** Jumlah puncak di keliling layar dan seberapa jauh bass mendorongnya ke dalam. */
+const WAVE_COUNT = 9;
+const BEAT_DEPTH = 2.35;
+/** Batas kenaikan denyut per detik dan per frame saat refresh rate turun. */
+const BEAT_RISE = 7.2;
+const BEAT_STEP = 0.23;
 
-/**
- * Gelombang dasar (3 gelombang sinus yang mengalir di sepanjang tepi, tidak ikut musik).
- * WAVE_AMP  = tinggi gelombang: 0 = pita rata, 1 = lembah gelombang hampir menyentuh tepi layar.
- * WAVE_DUCK = seberapa banyak gelombang diredam saat musik diputar, supaya bentuk spektrum tetap
- *             terbaca (0 = tidak diredam, 1 = hilang sama sekali).
- */
-const WAVE_AMP = 0.75;
-const WAVE_DUCK = 0.45;
-
-/**
- * Kekuatan hentakan tiap ketukan bass (saat musik diputar).
- * BEAT_FLASH = tambahan kecerahan semua lapisan pendaran saat ketukan penuh.
- * BEAT_GROW  = tambahan tebal pita saat ketukan penuh (0,45 = +45%).
- * BEAT_MIN   = kekuatan ketukan paling lemah yang masih terdeteksi (0..1); ketukan keras = 1.
- */
-const BEAT_FLASH = 0.5;
-const BEAT_GROW = 0.45;
-const BEAT_MIN = 0.75;
+/** Kecepatan mengikuti sinyal dalam detik, konsisten pada 30 dan 60 fps. */
+const response = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds);
 
 /**
  * Fade ke arah tengah layar: makin jauh dari tepi, cahaya makin transparan.
  * FADE_DIST = jarak sampai cahaya hilang sepenuhnya (dikali ketebalan dasar, ±1,1% sisi terpendek).
  * FADE_POWER = bentuk kurvanya; makin besar makin cepat memudar setelah lepas dari tepi.
  */
-const FADE_DIST = 8;
-const FADE_POWER = 1.6;
-
-/**
- * Batas gelombang yang berputar.
- * CAP_WAVES = jumlah "lembah" (bagian yang dijepit) di sepanjang keliling layar.
- * CAP_LOW   = batas tinggi glow di titik terendah lembah (dikali ketebalan dasar). Makin kecil,
- *             makin dalam lembahnya dan makin terasa bergelombang.
- * CAP_HIGH  = batas tinggi di puncak (cukup besar supaya puncak hampir tidak terpotong).
- * CAP_SPEED = kecepatan putar (putaran keliling per detik). Negatif = berputar ke arah sebaliknya.
- */
-const CAP_WAVES = 9;
-const CAP_LOW = 0.7;
-const CAP_HIGH = 5.5;
-const CAP_SPEED = 0.06;
+const FADE_DIST = 9.5;
+const FADE_POWER = 1.42;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -163,12 +121,9 @@ export class Glow {
   private px = new Float32Array(0);
   private py = new Float32Array(0);
   private ps = new Float32Array(0);
-  /** Ketebalan dari gelombang sinus (dikali ukuran tiap lapisan pendaran). */
+  /** Lebar pendaran dan kedalaman bagian terangnya di setiap titik. */
   private thick = new Float32Array(0);
-  /** Ketebalan dari spektrum (ditambahkan sama besar ke semua lapisan). */
-  private specThick = new Float32Array(0);
-  /** Pengali dari batas gelombang yang berputar (1 = tidak dijepit). */
-  private capRatio = new Float32Array(0);
+  private coreDepth = new Float32Array(0);
   /** Posisi tiap titik tepi di equalizer: indeks pita (pecahan), 0 = bass ... BANDS-1 = nada tertinggi. */
   private pointBand = new Float32Array(0);
   /** Indeks titik awal tiap sisi (4 sisi + penutup). */
@@ -180,35 +135,26 @@ export class Glow {
   private t1: RGB = [...DEFAULT_C1];
   private t2: RGB = [...DEFAULT_C2];
 
-  // Fase tiap gelombang (diakumulasi supaya kecepatannya bisa berubah tanpa loncat).
-  private ph1 = 0;
-  private ph2 = 0;
-  private ph3 = 0;
+  private travel = 0;
+  private drift = 0;
   private spin = 0;
-  /** Posisi putaran batas gelombang (dalam putaran keliling). */
-  private capRot = 0;
 
-  /** Denyut ketukan (0..1): membuat lampu berkedip terang, lalu cepat mereda. */
-  private pulse = 0;
-  /** 0 = tanpa musik (gelombang sinus penuh), 1 = musik berjalan (bentuk = spektrum). Berpindah halus. */
   private music = 0;
+  private level = 0;
+  private accent = 0;
+  private pulse = 0;
+  private bass = 0;
+  private bassRef = -1;
+  private bassEnd = 0;
 
-  // Equalizer: rentang bin FFT tiap pita, puncak terbaru (untuk normalisasi), nilai tampil.
   private bandLo = new Int16Array(BANDS);
   private bandHi = new Int16Array(BANDS);
-  private bandPeak = new Float32Array(BANDS);
+  private bandTarget = new Float32Array(BANDS);
   private bandVal = new Float32Array(BANDS);
-
-  // Deteksi ketukan: energi bin bass frame sebelumnya, rata-rata flux, waktu sejak ketukan terakhir.
-  private beatLo = 1;
-  private beatHi = 6;
-  private prevBass = new Float32Array(0);
-  private fluxAvg = 0;
-  private sinceBeat = 1;
 
   private audioCtx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
-  private data = new Uint8Array(FFT_SIZE / 2);
+  private data = new Float32Array(FFT_SIZE / 2);
   private attached = new WeakMap<HTMLAudioElement, { src: MediaElementAudioSourceNode; analyser: AnalyserNode }>();
   private current: { src: MediaElementAudioSourceNode; analyser: AnalyserNode } | null = null;
   private last = performance.now();
@@ -276,16 +222,20 @@ export class Glow {
     this.root.classList.toggle('off', !on);
   }
 
-  /** Denyut manual (saat ini tidak dipakai; denyut hanya dari ketukan lagu). */
-  kick(amount = 1): void {
-    this.pulse = Math.max(this.pulse, amount);
-  }
+  /** Jangan anggap perpindahan posisi atau resume sebagai ketukan baru. */
+  private resetBass = (): void => {
+    this.bassRef = -1;
+    this.bass = 0;
+  };
 
   /** Dipanggil pemutar saat status play / pause berubah. */
   setPlaying(on: boolean): void {
     if (this.playing === on) return;
     this.playing = on;
-    if (!on) this.settleUntil = performance.now() + 900;
+    if (!on) {
+      this.settleUntil = performance.now() + 900;
+      this.resetBass();
+    }
     this.invalidate();
   }
 
@@ -301,9 +251,8 @@ export class Glow {
         const analyser = this.audioCtx.createAnalyser();
         // 2048 → resolusi ±23 Hz per bin, cukup untuk memisahkan kick drum dari bass.
         analyser.fftSize = FFT_SIZE;
-        // Penghalusan bawaan dibuat rendah supaya ketukan tetap tajam; penghalusan naik/turun
-        // dilakukan sendiri di analyse().
-        analyser.smoothingTimeConstant = 0.35;
+        // Waktu naik/turun diatur sendiri di analyse(), terlepas dari refresh rate layar.
+        analyser.smoothingTimeConstant = 0;
         nodes = { src, analyser };
         this.attached.set(audio, nodes);
       }
@@ -311,6 +260,7 @@ export class Glow {
       // Menyambung pasangan yang sudah tersambung tidak berefek, jadi aman dipanggil berulang.
       nodes.src.connect(nodes.analyser);
       nodes.analyser.connect(this.audioCtx.destination);
+      audio.addEventListener('seeked', this.resetBass);
       this.current = nodes;
       this.analyser = nodes.analyser;
       this.mapBins(this.audioCtx.sampleRate);
@@ -328,10 +278,15 @@ export class Glow {
     if (this.current) this.disconnect(this.current);
     this.current = null;
     this.analyser = null;
+    this.resetBass();
+    this.music = this.level = this.pulse = 0;
+    this.accent = 0;
+    this.bandVal.fill(0);
   }
 
   private disconnect(nodes: { src: MediaElementAudioSourceNode; analyser: AnalyserNode }): void {
     try {
+      nodes.src.mediaElement.removeEventListener('seeked', this.resetBass);
       nodes.src.disconnect();
       nodes.analyser.disconnect();
     } catch {
@@ -350,71 +305,51 @@ export class Glow {
       this.bandLo[b] = Math.min(maxBin, lo);
       this.bandHi[b] = Math.min(maxBin, Math.max(lo, hi));
     }
-    // Kick drum & bass: ±40–160 Hz.
-    this.beatLo = Math.max(1, Math.round(40 / binHz));
-    this.beatHi = Math.max(this.beatLo, Math.round(160 / binHz));
-    const n = this.beatHi - this.beatLo + 1;
-    if (this.prevBass.length !== n) this.prevBass = new Float32Array(n);
+    this.bassEnd = Math.min(maxBin, Math.round(160 / binHz));
   }
 
-  /**
-   * Baca spektrum lagu dan perbarui equalizer & ketukan.
-   * Tanpa audio (atau gerakan dikurangi), semua nilai meredup ke 0 dengan halus.
-   */
-  private analyse(dt: number, active: boolean): void {
-    const up = Math.min(1, dt * 35); // naik cepat (±30 ms)
-    const down = Math.min(1, dt * 7); // turun lebih pelan (±150 ms), supaya tidak berkedip
-    const { bandVal } = this;
+  /** Satu pembacaan per frame gambar. Nilai dB float menjaga dinamika bass di atas -30 dB. */
+  private analyse(dt: number): void {
+    const { analyser, data, bandLo, bandHi, bandTarget, bandVal } = this;
+    if (!analyser) return;
+    analyser.getFloatFrequencyData(data);
 
-    if (!active || !this.analyser) {
-      for (let b = 0; b < BANDS; b++) bandVal[b] -= bandVal[b] * down;
-      this.fluxAvg = 0;
-      this.prevBass.fill(0);
-      return;
+    // Konversi ke daya sekali saja. Bin rendah bisa dipakai oleh beberapa pita.
+    let total = 0;
+    let low = 0;
+    for (let i = bandLo[0]; i <= bandHi[BANDS - 1]; i++) {
+      const power = 10 ** (data[i] / 10);
+      data[i] = power;
+      total += power;
+      if (i <= this.bassEnd) low += power;
     }
 
-    const d = this.data;
-    this.analyser.getByteFrequencyData(d);
+    const volume = clamp01((10 * Math.log10(total + 1e-12) + 48) / 34);
+    this.level += (volume - this.level) * response(dt, volume > this.level ? 0.09 : 0.32);
 
-    // Equalizer. Tiap pita dinormalisasi terhadap puncaknya ±3 detik terakhir, lalu hanya bagian
-    // atasnya (50–100% dari puncak) yang dipakai. Data analyser sudah dalam skala dB, jadi tanpa
-    // ini perbedaan keras-pelan terlihat sangat kecil.
-    const peakDecay = Math.pow(0.5, dt / 3);
+    // Bandingkan bass sesaat dengan rata-rata lokal. Ambang lembut menahan noise saat hening.
+    const bass = Math.sqrt(low);
+    if (this.bassRef < 0) this.bassRef = this.bass = bass;
+    this.bass += (bass - this.bass) * response(dt, 0.016);
+    this.bassRef += (bass - this.bassRef) * response(dt, 0.42);
+    const onset = clamp01((this.bass - 1.1 * this.bassRef - 0.003) / (0.015 + 0.72 * this.bassRef));
+    this.accent += (onset - this.accent) * response(dt, onset > this.accent ? 0.022 : 0.145);
+
+    // Rata-rata daya per bin menjaga agar desis tipis tidak ikut menyala penuh.
     for (let b = 0; b < BANDS; b++) {
-      const lo = this.bandLo[b];
-      const hi = this.bandHi[b];
-      let sum = 0;
-      for (let i = lo; i <= hi; i++) sum += d[i];
-      const raw = sum / ((hi - lo + 1) * 255);
-      const peak = Math.max(raw, this.bandPeak[b] * peakDecay);
-      this.bandPeak[b] = peak;
-      const P = Math.max(peak, 0.2); // batas bawah: diam / sangat pelan tidak "dipaksa" terang
-      const v = clamp01((raw - 0.5 * P) / (0.5 * P));
-      const cur = bandVal[b];
-      bandVal[b] = cur + (v - cur) * (v > cur ? up : down);
+      let power = 0;
+      for (let i = bandLo[b]; i <= bandHi[b]; i++) power += data[i];
+      const mean = power / (bandHi[b] - bandLo[b] + 1);
+      bandTarget[b] = clamp01((10 * Math.log10(mean + 1e-12) + 72) / 50);
     }
-
-    // Ketukan: spectral flux bass = total kenaikan energi bin bass dibanding frame sebelumnya.
-    // Ketukan terjadi kalau flux jauh di atas rata-ratanya (ambang adaptif), paling cepat tiap 130 ms.
-    let flux = 0;
-    let energy = 0;
-    const n = this.prevBass.length;
-    for (let i = 0; i < n; i++) {
-      const v = d[this.beatLo + i] / 255;
-      flux += Math.max(0, v - this.prevBass[i]);
-      energy += v;
-      this.prevBass[i] = v;
+    const up = response(dt, 0.105);
+    const down = response(dt, 0.29);
+    for (let b = 0; b < BANDS; b++) {
+      const left = bandTarget[Math.max(0, b - 1)];
+      const right = bandTarget[Math.min(BANDS - 1, b + 1)];
+      const target = (left + 2 * bandTarget[b] + right) / 4;
+      bandVal[b] += (target - bandVal[b]) * (target > bandVal[b] ? up : down);
     }
-    flux /= n;
-    energy /= n;
-    this.sinceBeat += dt;
-    const threshold = this.fluxAvg * 1.5 + 0.012;
-    if (flux > threshold && this.sinceBeat > 0.13 && energy > 0.15) {
-      const strength = Math.min(1, BEAT_MIN + ((flux - threshold) / (threshold + 0.01)) * (1 - BEAT_MIN));
-      this.pulse = Math.max(this.pulse, strength);
-      this.sinceBeat = 0;
-    }
-    this.fluxAvg += (flux - this.fluxAvg) * Math.min(1, dt * 2.5);
   }
 
   /**
@@ -490,8 +425,7 @@ export class Glow {
     this.py = Float32Array.from(ys);
     this.ps = Float32Array.from(ss);
     this.thick = new Float32Array(xs.length);
-    this.specThick = new Float32Array(xs.length);
-    this.capRatio = new Float32Array(xs.length);
+    this.coreDepth = new Float32Array(xs.length);
 
     // Posisi equalizer: jarak (sepanjang keliling) dari tengah sisi bawah. 0 = tengah bawah (bass),
     // 0,5 keliling = tengah atas (nada tertinggi). Sisi kiri & kanan jadi cermin satu sama lain.
@@ -508,27 +442,44 @@ export class Glow {
   private frame = (now: number): void => {
     this.raf = 0;
     if (!this.visible) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const lite = isLite();
+    if (lite !== this.liteApplied) this.resize();
+    const still = this.reducedMotion.matches;
+    const animate = !still && (this.playing || now < this.settleUntil);
+
+    // Batasi juga analisis audio, bukan hanya canvas. Lewati frame ekstra pada layar 120/144 Hz.
+    const interval = lite || still || !this.playing ? 1000 / 30 : 1000 / 60;
+    const elapsed = now - this.lastDraw;
+    if (!this.dirty && animate && elapsed < interval - 2) {
+      if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
+    this.lastDraw = this.dirty || elapsed > interval * 2 ? now : this.lastDraw + interval;
+    this.dirty = false;
+    const dt = Math.min(0.06, Math.max(0, (now - this.last) / 1000));
     this.last = now;
 
-    const lite = isLite();
-    if (lite !== this.liteApplied) this.resize(); // baru saja pindah ke mode lite
+    const active = this.playing && !!this.analyser && !still;
+    if (active) {
+      this.analyse(dt);
+    } else {
+      const decay = still ? 0 : Math.exp(-dt / 0.16);
+      this.level *= decay;
+      this.accent *= decay;
+      for (let b = 0; b < BANDS; b++) this.bandVal[b] *= decay;
+    }
+    this.music += ((active ? 1 : 0) - this.music) * response(dt, 0.18);
 
-    const still = this.reducedMotion.matches;
+    // Perkuat ketukan sedang tanpa mengubah ambang deteksi atau memotong puncak yang keras.
+    const target = this.accent * (2 - this.accent);
+    const step = (target - this.pulse) * response(dt, 0.028);
+    this.pulse = still ? 0 : this.pulse + Math.min(step, BEAT_RISE * dt, BEAT_STEP);
 
-    // Denyut meredup dulu, baru ditimpa kalau frame ini ada ketukan.
-    // Redupnya cepat (±0,2 dtk) supaya tiap ketukan terasa sebagai kedipan terpisah.
-    this.pulse *= Math.pow(0.86, dt * 60);
-    this.analyse(dt, this.playing && !still);
-    if (still) this.bandVal.fill(0); // gerakan dikurangi: equalizer langsung hilang, tidak meredup
-
-    // Mode musik menyala halus (±0,5 dtk) saat lagu dengan audio diputar, dan kembali ke
-    // gelombang sinus saat pause / tanpa audio.
-    const musicTarget = this.analyser && this.playing && !still ? 1 : 0;
-    this.music += (musicTarget - this.music) * Math.min(1, dt * 4);
-
+    // Puncak bergerak serempak dengan perubahan terang.
+    const beat = still ? 0 : this.pulse * this.music;
     const breathe = 0.18 + 0.08 * Math.sin((now / 1000) * 1.1);
-    const p = still ? 0.2 : Math.max(breathe, this.pulse);
+    const baseLight = 0.08 + 0.28 * this.level;
+    const p = still ? 0.2 : breathe + (baseLight - breathe) * this.music + 0.64 * beat;
 
     // Warna bergerak halus ke target.
     const k = 1 - Math.pow(0.03, dt);
@@ -539,58 +490,34 @@ export class Glow {
       colorGap = Math.max(colorGap, Math.abs(this.t1[i] - this.c1[i]), Math.abs(this.t2[i] - this.c2[i]));
     }
 
-    // Kecepatan aliran (putaran per detik). Tanpa musik ikut napas lampu; dengan musik dibuat stabil
-    // supaya tidak ikut "menghentak" bersama ketukan & spektrum.
+    // Bass mengubah tinggi, bukan posisi gelombang. Alirannya tetap mulus saat beat rapat.
     if (!still) {
-      const q = p * (1 - this.music);
-      this.ph1 += dt * (0.09 + 0.3 * q);
-      this.ph2 -= dt * (0.065 + 0.2 * q);
-      this.ph3 += dt * (0.22 + 0.45 * q);
-      this.spin += dt * (0.18 + 0.25 * q);
-      this.capRot += dt * CAP_SPEED;
+      this.travel += dt * 0.19;
+      this.drift += dt * 0.063;
+      this.spin += dt * 0.18;
     }
 
-    // CSS tetap bisa memudarkan canvas saat loop berhenti.
-    const animate = !still && (this.playing || now < this.settleUntil);
     if ((animate || colorGap > 0.5) && !this.raf) this.raf = requestAnimationFrame(this.frame);
 
-    // Batas fps: 60 saat lagu diputar (layar 120/144 Hz tidak perlu digambar lebih sering),
-    // 30 di mode lite atau saat pause. Gerak gelombang tetap halus karena fasenya dihitung tiap frame.
-    // lastDraw maju per interval (bukan = now), jadi di 144 Hz rata-ratanya tetap pas 60 fps.
-    const interval = lite || still || !this.playing ? 1000 / 30 : 1000 / 60;
-    const elapsed = now - this.lastDraw;
-    if (!this.dirty && elapsed < interval - 2 && this.raf) return; // toleransi 2 ms untuk jitter timestamp frame
-    this.lastDraw = this.dirty || elapsed > interval * 2 ? now : this.lastDraw + interval;
-
-    this.dirty = false;
-
     this.core.style.opacity = (0.5 + 0.5 * p).toFixed(3);
-    this.draw(p, still ? 0 : this.pulse, lite);
+    this.draw(p, beat, lite);
   };
 
-  /** `p` = napas atau ketukan (mana yang lebih besar), `beat` = ketukan saja (0 di antara ketukan). */
   private draw(p: number, beat: number, lite: boolean): void {
-    const { g, lg, ag, W, H, px, py, ps, thick, specThick, capRatio, sideStart, pointBand, bandVal, music } = this;
+    const { g, lg, ag, W, H, px, py, ps, thick, coreDepth, sideStart, pointBand, bandVal } = this;
     const TAU = Math.PI * 2;
 
     // Ketebalan dasar ≈ 1,1% sisi terpendek layar (dalam piksel canvas).
     const base = (this.minSide * 0.011) / this.scale;
-    // Dengan musik: gelombang dasar sedikit diredam (WAVE_DUCK) supaya tidak menutupi bentuk spektrum,
-    // dan ketukan hanya sedikit menebalkan (tugas utamanya membuat lampu lebih terang, lihat globalAlpha).
-    const amp = (WAVE_AMP + 0.2 * p) * (1 - WAVE_DUCK * music);
-    // Tanpa musik: pita ikut napas. Dengan musik: hanya ketukan yang menebalkan (napas tidak ikut),
-    // supaya di antara ketukan pita tetap tipis dan hentakannya terasa kontras.
-    const grow = 1 + 0.9 * p * (1 - music) + BEAT_GROW * beat * music;
-    const depth = base * SPEC_DEPTH;
+    const spread = 1.06 + 0.36 * this.level + 0.96 * beat;
+    const lift = 0.42 + BEAT_DEPTH * beat;
     const top = BANDS - 1;
     for (let i = 0; i < ps.length; i++) {
       const s = ps[i];
-      // Angka 7, 5, 13 = jumlah gelombang di sepanjang keliling layar (makin besar makin rapat).
-      const wave =
-        0.55 * Math.sin(TAU * (7 * s - this.ph1)) +
-        0.3 * Math.sin(TAU * (5 * s + this.ph2) + 1.3) +
-        0.15 * Math.sin(TAU * (13 * s - this.ph3) + 0.7);
-      thick[i] = base * grow * Math.max(0.15, 1 + amp * wave);
+      // Jarak puncak berubah perlahan. Semua frekuensi spasial bulat agar ujung pita tersambung.
+      const bend = 0.85 * Math.sin(TAU * (3 * s - this.drift)) + 0.4 * Math.sin(TAU * (5 * s + this.drift));
+      const wave = 0.5 + 0.5 * Math.cos(TAU * (WAVE_COUNT * s - this.travel) + bend);
+      const crest = wave * (0.7 + 0.3 * wave) * (1 + 0.2 * Math.sin(TAU * (4 * s - this.drift)));
 
       // Nilai equalizer di titik ini: interpolasi halus antar dua pita terdekat.
       const f = pointBand[i];
@@ -599,15 +526,10 @@ export class Glow {
       let t = f - b0;
       t = t * t * (3 - 2 * t);
       const spec = bandVal[b0] + (bandVal[b1] - bandVal[b0]) * t;
-      specThick[i] = depth * Math.pow(spec, SPEC_CONTRAST);
 
-      // Batas gelombang yang berputar. Tinggi garis inti dijepit halus ke `lim` (naik biasa saat
-      // jauh di bawah batas, makin mendekati batas makin tertahan), lalu semua lapisan pendaran
-      // dikecilkan dengan perbandingan yang sama supaya bentuk lembahnya terlihat utuh.
-      const env = 0.5 + 0.5 * Math.cos(TAU * (CAP_WAVES * s - this.capRot));
-      const lim = base * (CAP_LOW + (CAP_HIGH - CAP_LOW) * env * env * env);
-      const core = thick[i] + specThick[i];
-      capRatio[i] = core > 1e-4 ? (lim * (1 - Math.exp(-core / lim))) / core : 1;
+      // Di lembah, crest = 0. Sisakan garis tipis yang sama walau bass sedang kuat.
+      thick[i] = base * (0.38 + crest * spread);
+      coreDepth[i] = base * crest * (lift + 1.05 * spec);
     }
 
     // Gradien dua warna yang berputar mengelilingi layar.
@@ -631,7 +553,7 @@ export class Glow {
     for (const [mul, alpha] of lite ? LAYERS_LITE : LAYERS_FULL) {
       lg.clearRect(0, 0, W, H);
       // Satu lapisan = 4 bentuk (satu per sisi): dari tepi layar ke dalam sejauh ketebalan gelombang.
-      // Spektrum ditambahkan sama besar di semua lapisan, jadi bentuknya tetap tegas di garis inti.
+      // Semua lapisan mengikuti kontur yang sama, dengan lebar pendaran berbeda.
       for (let side = 0; side < 4; side++) {
         const [nx, ny] = NORMALS[side];
         const a = sideStart[side];
@@ -640,13 +562,13 @@ export class Glow {
         lg.moveTo(px[a] - nx * 2, py[a] - ny * 2);
         lg.lineTo(px[b] - nx * 2, py[b] - ny * 2);
         for (let i = b; i >= a; i--) {
-          const t = (thick[i] * mul + specThick[i]) * capRatio[i];
+          const t = thick[i] * mul + coreDepth[i];
           lg.lineTo(px[i] + nx * t, py[i] + ny * t);
         }
         lg.closePath();
         lg.fill();
       }
-      ag.globalAlpha = Math.min(1, alpha * (0.75 + 0.45 * p + BEAT_FLASH * beat));
+      ag.globalAlpha = Math.min(1, alpha * (0.75 + 0.65 * p));
       ag.drawImage(this.layer, 0, 0);
     }
     ag.globalAlpha = 1;
