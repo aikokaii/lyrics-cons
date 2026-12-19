@@ -1,17 +1,11 @@
 import type { Song } from '../types';
 
-/**
- * Isi `times` tiap baris dengan detik mulai tiap kata (jumlahnya harus sama dengan jumlah kata).
- * Selama masih kosong, timing diisi otomatis +0.4 dtk per kata dan muncul peringatan di console.
- *
- * Taruh file lagunya di public/audio/lagu-2.mp3.
- * Kalau file belum ada, aplikasi tetap jalan tanpa suara memakai jam virtual.
- */
 export const lagu2: Song = {
   id: 'lagu-2',
   title: 'About You',
   artist: 'The 1975',
   audio: '/audio/lagu-2.mp3',
+  duration: 157,
   // Warna sunrise: oranye keemasan di tepi, pendaran merah muda ke dalam.
   accent: '#8e8e8e',
   accent2: '#3d3d3d', 
@@ -25,5 +19,6 @@ export const lagu2: Song = {
     { text: "Do you think I have forgotten about you?", times: [45.56, 45.74, 46.22, 46.88, 47.22, 48.18, 50.49, 51.92] },
     { text: "About you?! About you??!", times: [55.50, 56.99, 60.51, 61.87] },
     { text: "Do you think I have forgotten about YOU???!!", times: [65.41, 65.61, 66.09, 66.75, 67.09, 68.05, 70.36, 71.79] },
+    { start: 76.0, end: 154.0 },
   ],
 };

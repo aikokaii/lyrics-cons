@@ -95,92 +95,199 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 40px;
-  padding: 48px 24px;
+  gap: clamp(20px, 3.9vh, 42px);
+  --pad-y: 42px;
+  padding: max(var(--pad-y), env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(min(32px, var(--pad-y)), env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #000;
+  isolation: isolate;
 }
+.menu > .stars {
+  position: fixed;
+  z-index: -1;
+}
+.menu-head, .songs, .menu-foot {
+  flex: none;
+}
+/* Margin otomatis memusatkan menu kalau muat, dan bisa menyusut sampai nol saat perlu scroll. */
 .menu-head {
+  position: relative;
+  margin-top: auto;
   text-align: center;
-  animation: rise 0.9s ease backwards;
+  animation: rise 0.65s ease backwards;
 }
 .menu-head .logo {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
+  vertical-align: top;
   fill: #f2f2f7;
-  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.6));
+  filter: drop-shadow(0 0 10px #ffffff99);
+}
+.menu-head::before, .menu-head::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: calc(50% + 28px);
+  width: 64px;
+  height: 1px;
+  background: linear-gradient(90deg, #c7c0ef60, transparent);
+}
+.menu-head::after {
+  left: auto;
+  right: calc(50% + 28px);
+  transform: rotate(180deg);
 }
 .menu-head h1 {
-  margin: 14px 0 6px;
-  font-size: clamp(34px, 6vw, 56px);
+  margin: 9px 0 7px;
+  font-size: clamp(36px, 5vw, 48px);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
 }
 .menu-head p {
   margin: 0;
-  color: rgba(235, 235, 245, 0.5);
-  font-size: 15px;
+  color: #adadbe;
+  font-size: 14px;
 }
 .songs {
   list-style: none;
   margin: 0;
   padding: 0;
   width: min(520px, 100%);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .songs a {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 16px 20px;
-  border-radius: 14px;
+  gap: 14px;
+  padding: 14px 16px;
+  height: 100%;
+  min-height: 77px;
+  border-radius: 16px;
   color: inherit;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  transition: background 0.25s, border-color 0.25s, transform 0.25s, box-shadow 0.25s;
-  animation: rise 0.8s ease backwards;
-  outline: none;
+  background-color: #0c0c11cf;
+  background-image: linear-gradient(100deg, transparent 42%, color-mix(in srgb, var(--accent) 10%, transparent));
+  border: 1px solid #ffffff15;
+  transition: border-color 0.2s, transform 0.2s;
+  animation: rise 0.52s ease backwards;
 }
-.songs a:hover,
-.songs a:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: color-mix(in oklab, var(--accent) 60%, transparent);
-  box-shadow: 0 0 28px -6px var(--accent);
+.songs a:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--accent) 72%, #fff);
   transform: translateY(-1px);
+}
+.songs a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .songs .num {
   font-variant-numeric: tabular-nums;
-  color: rgba(235, 235, 245, 0.35);
-  font-size: 13px;
+  color: #9695a5;
+  font-size: 12px;
+  letter-spacing: 0.03em;
 }
 .songs .info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .songs .title {
-  font-size: 17px;
+  color: #f4f3f9;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.26;
+  text-wrap: balance;
 }
 .songs .artist {
   font-size: 13px;
-  color: rgba(235, 235, 245, 0.5);
+  color: #a9a7b6;
 }
-.songs .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
+.song-duration {
+  color: #a19fac;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mini-sky {
+  width: 65px;
+  height: auto;
+  flex: none;
+  overflow: visible;
+  color: color-mix(in srgb, var(--accent) 62%, white);
+  transition: transform 0.18s ease-out;
+}
+.songs a:is(:hover, :focus-visible) .mini-sky {
+  transform: scale(1.09);
 }
 .menu-foot {
+  margin-bottom: auto;
   font-size: 12px;
-  color: rgba(235, 235, 245, 0.3);
-  letter-spacing: 0.04em;
+  color: #a5a4b8;
+  letter-spacing: 0.015em;
+}
+
+@media (max-width: 380px) {
+  .songs a {
+    gap: 11px;
+    padding: 10px 13px;
+    min-height: 66px;
+  }
+  .songs .title { font-size: 15px; }
+  .songs .mini-sky { width: 54px; }
+}
+@media (max-width: 355px) {
+  .songs .num { display: none; }
+  .menu-head p { font-size: 13px; }
+  .menu-head h1 { font-size: 32px; }
+}
+@media (max-height: 820px) {
+  .menu { --pad-y: 22px; gap: 20px; }
+  .menu-head h1 { margin-block: 4px; }
+  .songs { gap: 8px; }
+  .songs a { min-height: 65px; padding-block: 10px; }
+}
+@media (max-height: 560px) and (min-width: 540px) {
+  .menu {
+    --pad-y: 18px;
+    padding-inline: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
+    gap: 16px;
+  }
+  .menu-head .logo {
+    width: 22px;
+    height: 22px;
+    vertical-align: middle;
+    margin: 4px 7px 0 0;
+  }
+  .menu-head h1 { display: inline; vertical-align: middle; font-size: 28px; }
+  .menu-head p, .menu-head::before, .menu-head::after { display: none; }
+  .songs {
+    width: min(775px, 100%);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 14px;
+  }
+  .songs a { min-height: 66px; gap: 13px; padding: 9px 14px; }
+  .songs .title { font-size: 15px; }
+  .songs .mini-sky { width: 59px; }
+  .menu-foot { font-size: 11px; }
+  .menu .fs-corner { width: 32px; height: 32px; top: 12px; right: max(14px, env(safe-area-inset-right)); }
+}
+@media (min-width: 540px) and (max-width: 730px) and (max-height: 560px) {
+  .songs a { gap: 8px; padding: 8px 11px; }
+  .songs .num { display: none; }
+  .songs .mini-sky { width: 46px; }
+  .songs .title { font-size: 14px; }
+  .songs .artist, .song-duration { font-size: 12px; }
+}
+@media (min-width: 540px) and (max-height: 350px) {
+  .menu { --pad-y: 10px; gap: 8px; }
+  .songs { row-gap: 6px; }
+  .songs a { min-height: 60px; padding-block: 7px; }
 }
 
 @keyframes rise {
@@ -240,6 +347,10 @@ button {
 
 .intro {
   position: absolute;
+  z-index: 1;
+  padding: 0 22px;
+  text-align: center;
+  text-wrap: balance;
   inset: 0;
   display: flex;
   flex-direction: column;
@@ -248,13 +359,19 @@ button {
   gap: 6px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.8s ease;
+  transition: opacity 0.55s ease;
+}
+.intro .mini-sky {
+  --accent: var(--c1);
+  width: clamp(76px, 13vmin, 112px);
+  margin-bottom: 12px;
 }
 .intro.show {
   opacity: 1;
 }
 .intro-title {
-  font-size: clamp(32px, 5vw, 60px);
+  font-size: clamp(28px, min(7vw, 9vh), 60px);
+  line-height: 1.12;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -266,7 +383,7 @@ button {
   margin-top: 26px;
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: rgba(235, 235, 245, 0.3);
+  color: #a3a3b1;
   transition: opacity 0.4s;
 }
 .player:not(.paused) .intro-hint {
@@ -342,6 +459,7 @@ button {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.fs[hidden] { display: none; }
 .fs-corner {
   position: absolute;
   top: calc(20px + env(safe-area-inset-top));
@@ -409,29 +527,194 @@ button {
   }
 }
 
-/* ───────────── Rasi bintang (SVG) ───────────── */
+/* ───────────── Hiasan bintang latar (starfield.ts) ───────────── */
 
-.line {
-  animation: line-in 0.9s ease backwards;
+/* Di belakang rasi lirik; muncul perlahan saat lagu dibuka. */
+.stars {
+  position: absolute;
+  inset: 0;
+  overflow: hidden; /* canvas sedikit lebih besar dari layar (lihat DRIFT di starfield.ts) */
+  pointer-events: none;
+  animation: stars-in 2.5s ease backwards;
 }
-.line.leaving {
-  opacity: 0;
-  transition: opacity 0.9s ease;
+.stars-layer {
+  position: absolute;
+  /* posisi & ukuran diatur starfield.ts */
 }
-@keyframes line-in {
+/* Melayang pelan: tiap lapisan punya tempo & arah sendiri (stars-1 berputar terbalik).
+   Jaraknya --d diatur starfield.ts; transform juga dikerjakan GPU. */
+.stars-0 {
+  animation: stars-drift 120s linear infinite;
+}
+.stars-1 {
+  animation:
+    twinkle 4.3s ease-in-out infinite alternate,
+    stars-drift 90s linear -30s infinite reverse;
+}
+.stars-2 {
+  animation:
+    twinkle 6.1s ease-in-out -2.4s infinite alternate,
+    stars-drift 70s linear -50s infinite;
+}
+@keyframes stars-drift {
+  0%,
+  100% {
+    transform: translate(calc(var(--d) * -1), calc(var(--d) * -0.3));
+  }
+  25% {
+    transform: translate(calc(var(--d) * -0.2), calc(var(--d) * 0.7));
+  }
+  50% {
+    transform: translate(var(--d), calc(var(--d) * 0.2));
+  }
+  75% {
+    transform: translate(calc(var(--d) * 0.3), calc(var(--d) * -0.8));
+  }
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes stars-in {
   from {
     opacity: 0;
   }
 }
 
+/* Satu jejak cahaya pada satu waktu. Dua lintasan per 44 detik, di luar area teks. */
+.stars::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: clamp(55px, 13vmin, 120px);
+  height: 1px;
+  transform-origin: right center;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #d3ddff85 85%, #fff);
+  animation: shooting-star 44s linear -5s infinite;
+}
+@keyframes shooting-star {
+  0%, 48% {
+    opacity: 0;
+    transform: translate(59vw, 4vh) rotate(155deg) translateX(0);
+  }
+  48.6% { opacity: 0.85; }
+  50% {
+    opacity: 0;
+    transform: translate(59vw, 4vh) rotate(155deg) translateX(27vmin);
+  }
+  50.01%, 98% {
+    opacity: 0;
+    transform: translate(7vw, 4vh) rotate(22deg) translateX(0);
+  }
+  98.55% { opacity: 0.75; }
+  100% {
+    opacity: 0;
+    transform: translate(7vw, 4vh) rotate(22deg) translateX(30vmin);
+  }
+}
+.player.paused .stars-layer,
+.player.paused .stars::after,
+.player.paused .inst-sway,
+.player.paused .inst-bob,
+.inst-note:not(.show) .inst-sway,
+.inst-note:not(.show) .inst-bob {
+  animation-play-state: paused;
+}
+.player.paused .stars::after {
+  visibility: hidden;
+}
+
+/* ───────────── Jeda instrumen: not ♪ di tengah layar ───────────── */
+
+.inst-note {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: clamp(56px, 11vmin, 110px);
+  aspect-ratio: 18 / 22;
+  transform: translate(-50%, -50%) scale(0.85);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 1s ease,
+    transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.inst-note.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+/* Terombang-ambing: miring kiri-kanan dan naik-turun dengan tempo berbeda, jadi geraknya
+   tidak terasa berulang. */
+.inst-sway {
+  width: 100%;
+  height: 100%;
+  animation: inst-sway 4.6s ease-in-out infinite;
+}
+.inst-bob {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #ececf2;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.55));
+  animation: inst-bob 3.1s ease-in-out infinite;
+}
+.lite .inst-bob {
+  filter: none;
+}
+@keyframes inst-sway {
+  0%,
+  100% {
+    transform: translateX(-6%) rotate(-9deg);
+  }
+  50% {
+    transform: translateX(6%) rotate(9deg);
+  }
+}
+@keyframes inst-bob {
+  0%,
+  100% {
+    transform: translateY(-7%);
+  }
+  50% {
+    transform: translateY(7%);
+  }
+}
+
+/* ───────────── Rasi bintang (SVG) ───────────── */
+
+.line {
+  transform-origin: 50% 43%;
+  animation: line-in var(--enter) ease-out;
+}
+.line.leaving {
+  pointer-events: none;
+  opacity: 0;
+  animation: dissolve 0.48s ease-out;
+}
+@keyframes line-in {
+  from { opacity: 0.25; transform: scale(0.98); }
+}
+@keyframes dissolve {
+  from { opacity: 1; }
+  to { opacity: 0; transform: scale(1.025); }
+}
+
+.edge-start { stop-color: color-mix(in srgb, var(--c1) 40%, white); }
+.edge-end { stop-color: color-mix(in srgb, var(--c2) 45%, white); }
+.halo-core { stop-color: color-mix(in srgb, var(--c1) 25%, white); }
+.halo-tint { stop-color: color-mix(in srgb, var(--c1) 85%, white); }
+
 .edge {
   fill: none;
-  stroke: rgba(235, 235, 245, 0.55);
+  stroke: url(#thread);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: stroke-dashoffset var(--reveal) cubic-bezier(0.26, 0.05, 0.24, 1);
 }
 .edge.on {
   stroke-dashoffset: 0;
@@ -439,46 +722,39 @@ button {
 
 .word {
   opacity: 0;
-  transition: opacity 0.45s ease;
+  transition: opacity min(var(--reveal), 0.3s) ease-out;
 }
 .word.seen {
   opacity: 1;
 }
 
-.star {
-  fill: #ececf2;
+.star, .halo {
   transform-box: fill-box;
   transform-origin: center;
-  transform: scale(0.3);
-  transition:
-    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-    filter 0.4s ease;
+  transition: transform var(--release) cubic-bezier(0.35, 0, 0.25, 1);
 }
-.word.seen .star {
-  transform: scale(1);
+.star {
+  fill: #ececf2;
+}
+.word:not(.seen) .star {
+  transform: scale(0.72);
 }
 .word.active .star {
   fill: #fff;
-  transform: scale(1.9);
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85));
+  transform: scale(1.65);
+  /* Satu denyut lembut tanpa mengganti animasi di tengah transisi. */
+  transition: transform var(--reveal) cubic-bezier(0.26, 1.48, 0.46, 1);
 }
-/* Mode lite (HP / perangkat lambat): tanpa drop-shadow, cahayanya cukup dari halo */
-.lite .word.active .star {
-  filter: none;
-}
-.lite .word.active .halo {
-  fill: rgba(255, 255, 255, 0.22);
-}
-
 .halo {
-  fill: rgba(255, 255, 255, 0.16);
-  transform-box: fill-box;
-  transform-origin: center;
+  fill: url(#starlight);
   transform: scale(0);
-  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .word.active .halo {
   transform: scale(1);
+  transition: transform var(--reveal) ease-out;
+}
+.lite .word.active .halo {
+  transform: scale(0.85);
 }
 
 /* Label selalu digambar seukuran kata besar (--big), lalu diperkecil dengan scale(--shrink).
@@ -489,42 +765,46 @@ button {
   /* outline hitam tipis supaya teks tetap terbaca saat tertimpa garis */
   paint-order: stroke;
   stroke: #000;
-  /* dibagi --shrink supaya setelah diperkecil tetap terlihat 4px */
-  stroke-width: calc(4px / var(--shrink, 0.2));
+  stroke-width: 10px;
   stroke-linejoin: round;
   font-size: var(--big, 76px);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   text-anchor: middle;
   dominant-baseline: hanging;
   /* titik (0,0) = posisi bintang, jadi scale berpusat di bintang */
   transform-origin: 0 0;
   transform: translate(0px, calc(var(--small, 15px) * 0.9)) scale(var(--shrink, 0.2));
   transition:
-    transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-    stroke-width 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-    fill 0.45s ease;
+    transform var(--release) cubic-bezier(0.35, 0, 0.25, 1),
+    fill var(--release) ease;
+}
+/* Kata baru berangkat lebih dekat ke posisi baca. Setelah dinyanyikan, ia tetap
+   mengecil ke posisi di bawah bintang. Bentuk huruf tidak berubah saat transisi. */
+.word:not(.seen) .label {
+  transform: translate(calc(var(--dx) * 0.6), calc(var(--dy) * 0.6)) scale(0.6);
 }
 .word.active .label {
   fill: #ececf1;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  stroke-width: 10px;
   /* --dx menggeser kata besar supaya tidak keluar layar (dihitung di constellation.ts) */
-  transform: translate(var(--dx, 0px), calc(16px + 0.3em)) scale(1);
+  transform: translate(var(--dx, 0px), var(--dy)) scale(1);
+  transition:
+    transform var(--reveal) cubic-bezier(0.25, 0.1, 0.25, 1),
+    fill var(--reveal) ease;
+}
+
+/* Kata pertama dibuat bersamaan dengan barisnya, jadi belum punya posisi awal. */
+@starting-style {
+  .word:first-child.active .label {
+    transform: translate(calc(var(--dx) * 0.6), calc(var(--dy) * 0.6)) scale(0.6);
+  }
+  .word:first-child.active .halo { transform: scale(0); }
+  .word:first-child.active .star { transform: scale(0.72); }
 }
 
 /* ───────────── Layar kecil (HP portrait & landscape) ───────────── */
 
 @media (max-width: 600px), (max-height: 500px) {
-  .menu {
-    gap: 28px;
-    padding: 40px 20px;
-  }
-  .songs a {
-    padding: 14px 16px;
-    gap: 14px;
-  }
-
   .bar {
     gap: 10px;
     padding: 8px 10px;
@@ -541,6 +821,9 @@ button {
 
 /* HP landscape: tinggi layar sempit, bar kontrol lebih ke bawah */
 @media (max-height: 500px) {
+  .intro { padding-bottom: 40px; }
+  .intro .mini-sky { margin-bottom: 0; width: 64px; }
+  .intro-hint { margin-top: 12px; }
   .bar {
     bottom: calc(10px + env(safe-area-inset-bottom));
   }
@@ -561,13 +844,24 @@ button {
 /* Tanpa membesar, memantul, atau menggambar garis; yang tersisa hanya fade.
    Glow tepi juga diam (diatur di glow.ts). */
 @media (prefers-reduced-motion: reduce) {
-  .star,
-  .halo {
-    transition: fill 0.3s ease;
+  /* Bintang latar tetap ada, tapi tidak berkelip */
+  .stars::after,
+  .stars-layer,
+  .line,
+  .line.leaving,
+  .inst-sway,
+  .inst-bob {
+    animation: none;
   }
-  .label {
-    transition: fill 0.3s ease;
+  .inst-note,
+  .inst-note.show {
+    transform: translate(-50%, -50%);
+    transition: opacity 0.6s ease;
   }
+  .star, .word.active .star, .halo, .word.active .halo, .label, .word.active .label {
+    transition: fill 0.1s ease;
+  }
+  .line.leaving { transition: opacity 0.18s ease; }
   .edge {
     stroke-dashoffset: 0;
     opacity: 0;
@@ -580,8 +874,9 @@ button {
   .songs a {
     animation: none;
   }
-  .songs a:hover,
-  .songs a:focus-visible {
+  .songs a:is(:hover, :focus-visible) .mini-sky,
+  .songs a:is(:hover, :focus-visible) {
+    transition: none;
     transform: none;
   }
   .toast,

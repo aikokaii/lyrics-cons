@@ -22,6 +22,11 @@ interface Area {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** Waktu masuk mengikuti jarak antarkata secara kontinu. Sisakan waktu untuk membaca. */
+function revealMs(seconds: number): number {
+  return clamp(Math.round(seconds * 820), 0, 420);
+}
+
 function mulberry32(seed: number): () => number {
   let a = seed;
   return () => {
@@ -112,6 +117,8 @@ export class Sky {
   /** Kata aktif yang terakhir ditulis ke DOM (-2 = belum ada), supaya class tidak di-toggle tiap frame. */
   private shownWord = -2;
   private ro: ResizeObserver;
+  private leaving: SVGGElement | null = null;
+  private removal = 0;
 
   constructor(
     private svg: SVGSVGElement,
@@ -127,6 +134,7 @@ export class Sky {
 
   destroy(): void {
     this.ro.disconnect();
+    window.clearTimeout(this.removal);
   }
 
   update(lineIndex: number, wordIndex: number): void {
@@ -144,8 +152,7 @@ export class Sky {
       w.classList.toggle('seen', i <= wordIndex);
       w.classList.toggle('active', i === wordIndex);
     });
-    // Garis ke-i menghubungkan kata i → i+1, muncul saat kata i+1 dinyanyikan.
-    cur.edges.forEach((e, i) => e.classList.toggle('on', i + 1 <= wordIndex));
+    cur.edges.forEach((e, i) => e.classList.toggle('on', i < wordIndex));
   }
 
   /** Baca ukuran layar, set viewBox & ukuran font. Return true kalau ukurannya berubah. */
@@ -158,7 +165,8 @@ export class Sky {
     this.H = H;
 
     const m = Math.min(W, H);
-    this.bigPx = clamp(m * 0.085, 38, 92);
+    const minSize = clamp(m * 0.098, 30, 38);
+    this.bigPx = clamp(m * 0.085, minSize, 92);
     const smallPx = clamp(m * 0.017, 11, 17);
 
     this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -187,11 +195,44 @@ export class Sky {
     if (this.current) this.place(this.current);
   }
 
+  /** Cari ruang di bawah atau di atas bintang tanpa menutupi bintang yang sudah muncul.
+   * Dihitung sekali per tata letak, tanpa membaca ukuran elemen dari DOM. */
+  private labelOffset(pts: Point[], i: number, width: number): Point {
+    const { x, y } = pts[i];
+    const size = this.bigPx;
+    const pad = Math.max(16, this.W * 0.04);
+    const margin = Math.min(this.W / 2, pad + width / 2);
+    const cx = clamp(x, margin, this.W - margin);
+    const up = -size * 1.15 - 20;
+    const down = 16 + size * 0.3;
+    const sides = [down, up];
+    for (const extra of [0, size * 0.55, size]) {
+      for (const side of sides) {
+        const dy = side + Math.sign(side) * extra;
+        const top = y + dy - size * 0.22;
+        const bottom = y + dy + size * 1.12;
+        if (top < 12 || bottom > this.H - 88) continue;
+        for (const shift of [0, width * 0.4, -width * 0.4]) {
+          const center = clamp(cx + shift, margin, this.W - margin);
+          if (top < 58 && center - width / 2 < 90) continue; // tombol Menu
+          const blocked = pts.some((p, j) => j < i && Math.abs(p.x - center) < width / 2 + 10
+            && p.y > top - 10 && p.y < bottom + 10);
+          if (!blocked) return { x: center - x, y: dy };
+        }
+      }
+    }
+    // Kalau kedua sisi penuh, area() sudah menyisakan ruang di bawah rasi.
+    let lowest = y;
+    for (let j = 0; j < i; j++) {
+      if (Math.abs(pts[j].x - cx) < width / 2 + 10) lowest = Math.max(lowest, pts[j].y);
+    }
+    return { x: cx - x, y: lowest - y + down };
+  }
+
   /** Hitung posisi bintang, garis, dan geser label besar supaya tidak keluar layar. */
   private place(b: Built): void {
     const line = this.tl.lines[b.index];
     const pts = layout(line.words.length, line.seed, this.area());
-    const pad = Math.max(16, this.W * 0.04);
 
     if (measureCtx) measureCtx.font = `600 ${this.bigPx}px ${FONT_STACK}`;
 
@@ -200,13 +241,9 @@ export class Sky {
       g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
 
       const width = (measureCtx?.measureText(line.words[i]).width ?? line.words[i].length * this.bigPx * 0.55) * 1.04;
-      const left = x - width / 2;
-      const right = x + width / 2;
-      let dx = 0;
-      if (width > this.W - pad * 2) dx = this.W / 2 - x; // kata sangat panjang: taruh di tengah
-      else if (left < pad) dx = pad - left;
-      else if (right > this.W - pad) dx = this.W - pad - right;
-      g.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+      const offset = this.labelOffset(pts, i, width);
+      g.style.setProperty('--dx', `${offset.x.toFixed(1)}px`);
+      g.style.setProperty('--dy', `${offset.y.toFixed(1)}px`);
     });
 
     b.edges.forEach((path, i) => {
@@ -220,28 +257,42 @@ export class Sky {
     const cur = this.current;
     if (!cur) return;
     this.current = null;
+    // Saat seek berulang, cukup simpan satu rasi lama untuk transisi.
+    window.clearTimeout(this.removal);
+    this.leaving?.remove();
+    this.leaving = cur.group;
+    cur.words[this.shownWord]?.classList.remove('active');
     cur.group.classList.add('leaving');
-    window.setTimeout(() => cur.group.remove(), 1000);
+    this.removal = window.setTimeout(() => {
+      cur.group.remove();
+      this.leaving = null;
+    }, 520);
   }
 
   private build(index: number): Built {
     const line = this.tl.lines[index];
 
     const group = el('g', { class: 'line' });
-    const drift = el('g', { class: 'drift' });
+    const pace = line.times.map((t, i) => revealMs((line.times[i + 1] ?? line.end) - t));
+    group.style.setProperty('--enter', `${pace[0]}ms`);
     const edgeLayer = el('g', { class: 'edges' });
     const nodeLayer = el('g', { class: 'nodes' });
 
     const edges: SVGPathElement[] = [];
     for (let i = 0; i < line.words.length - 1; i++) {
       const path = el('path', { class: 'edge', pathLength: 1 });
+      path.style.setProperty('--reveal', `${pace[i + 1]}ms`);
       edgeLayer.appendChild(path);
       edges.push(path);
     }
 
-    const words: SVGGElement[] = line.words.map((word) => {
+    const words: SVGGElement[] = line.words.map((word, i) => {
       const g = el('g', { class: 'word' });
-      g.appendChild(el('circle', { class: 'halo', r: 22 }));
+      g.style.setProperty('--reveal', `${pace[i]}ms`);
+      // Saat kata berikutnya muncul, kata ini mengecil mengikuti tempo yang sama.
+      const release = clamp(pace[i + 1] ?? 320, 170, 380);
+      g.style.setProperty('--release', release + 'ms');
+      g.appendChild(el('circle', { class: 'halo', r: 27 }));
       g.appendChild(el('path', { class: 'star', d: STAR_PATH }));
       const label = el('text', { class: 'label' });
       label.textContent = word;
@@ -250,8 +301,7 @@ export class Sky {
       return g;
     });
 
-    drift.append(edgeLayer, nodeLayer);
-    group.appendChild(drift);
+    group.append(edgeLayer, nodeLayer);
     this.svg.appendChild(group);
 
     const built = { index, group, words, edges };

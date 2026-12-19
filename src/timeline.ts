@@ -1,4 +1,4 @@
-import type { Song } from './types';
+import type { Instrumental, LyricLine, Song } from './types';
 
 export interface TLine {
   words: string[];
@@ -8,8 +8,15 @@ export interface TLine {
   seed: number;
 }
 
+export interface Break {
+  start: number;
+  end: number;
+}
+
 export interface Timeline {
   lines: TLine[];
+  /** Jeda instrumen (not di tengah layar). */
+  breaks: Break[];
   duration: number;
 }
 
@@ -29,8 +36,22 @@ export function hash(str: string): number {
 
 /** Mengubah data lagu jadi timeline siap pakai: rapikan timing, hitung kapan tiap baris selesai. */
 export function compile(song: Song): Timeline {
+  const isBreak = (l: LyricLine | Instrumental): l is Instrumental => !('text' in l);
+  const breaks: Break[] = song.lines.filter(isBreak).map((b, i) => {
+    // Tanpa `end` = sampai lagu habis.
+    if (b.end === undefined) return { start: b.start, end: Infinity };
+    if (!(b.end > b.start)) {
+      console.warn(`[${song.id}] jeda instrumen ${i + 1}: end harus lebih besar dari start.`);
+    }
+    return { start: b.start, end: Math.max(b.end, b.start + 0.5) };
+  });
+
   let lastTime = 0;
-  const lines: TLine[] = song.lines.map((line, li) => {
+  // `li` tetap memakai urutan di file lagu, supaya seed (bentuk rasi) tidak berubah saat jeda ditambah.
+  const entries = song.lines
+    .map((line, li) => ({ line, li }))
+    .filter((e): e is { line: LyricLine; li: number } => !isBreak(e.line));
+  const lines: TLine[] = entries.map(({ line, li }) => {
     const words = line.text.trim().split(/\s+/).filter(Boolean);
     const times = line.times.slice(0, words.length);
     if (line.times.length !== words.length) {
@@ -57,15 +78,21 @@ export function compile(song: Song): Timeline {
   });
 
   lines.forEach((line, i) => {
-    if (song.lines[i].end !== undefined) return;
+    if (entries[i].line.end !== undefined) return;
     const last = line.times.at(-1) ?? line.start;
-    const next = lines[i + 1];
+    // Rasi menghilang sebelum baris berikutnya atau jeda instrumen berikutnya, mana yang lebih dulu.
+    const nextStart = Math.min(
+      lines[i + 1]?.start ?? Infinity,
+      ...breaks.filter((b) => b.start > line.start).map((b) => b.start),
+    );
     const auto = last + HOLD_AFTER_LAST_WORD;
-    line.end = next ? Math.max(last + 0.3, Math.min(auto, next.start - GAP_BEFORE_NEXT)) : auto;
+    line.end = Math.max(last + 0.3, Math.min(auto, nextStart - GAP_BEFORE_NEXT));
   });
 
-  const duration = (lines.at(-1)?.end ?? 0) + 1;
-  return { lines, duration };
+  // Durasi ini hanya dipakai kalau tidak ada file audio (jam virtual). Jeda tanpa `end` diberi 8 dtk.
+  const duration =
+    Math.max(lines.at(-1)?.end ?? 0, ...breaks.map((b) => (Number.isFinite(b.end) ? b.end : b.start + 8))) + 1;
+  return { lines, breaks, duration };
 }
 
 export interface LyricState {
@@ -73,9 +100,12 @@ export interface LyricState {
   line: number;
   /** Indeks kata terakhir yang sudah dinyanyikan di baris itu, -1 kalau belum ada. */
   word: number;
+  /** true kalau sedang di jeda instrumen. */
+  inst: boolean;
 }
 
 export function stateAt(tl: Timeline, now: number): LyricState {
+  const inst = tl.breaks.some((b) => now >= b.start && now < b.end);
   for (let li = 0; li < tl.lines.length; li++) {
     const line = tl.lines[li];
     if (now >= line.start && now < line.end) {
@@ -84,8 +114,8 @@ export function stateAt(tl: Timeline, now: number): LyricState {
         if (line.times[wi] <= now) word = wi;
         else break;
       }
-      return { line: li, word };
+      return { line: li, word, inst };
     }
   }
-  return { line: -1, word: -1 };
+  return { line: -1, word: -1, inst };
 }

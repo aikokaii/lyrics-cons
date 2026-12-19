@@ -1,0 +1,33 @@
+import type { Song } from '../types';
+
+export const lagu5: Song = {
+  id: 'lagu-5',
+  title: "Merry Christmas, Please Don't Call",
+  artist: 'Bleachers',
+  audio: '/audio/lagu-5.mp3',
+  duration: 108,
+  accent: '#b93d52',
+  accent2: '#8c8c8c',
+  lines: [
+    { text: "I would rather burn forever", times: [5.05, 5.29, 5.63, 6.41, 6.98] },
+    { text: "But you should know that I died slow", times: [8.55, 8.83, 9.07, 9.60, 10.50, 10.99, 11.34, 11.66] },
+    { text: "Running through the halls of your haunted home", times: [13.10, 13.56, 13.95, 14.21, 14.78, 15.02, 15.30, 16.06] },
+    { text: "And the toughest part is that we both know", times: [17.16, 17.31, 17.47, 18.21, 19.04, 19.27, 19.54, 19.85, 20.34] },
+    { text: "What happened to you Why you're out on your own", times: [21.16, 21.65, 22.21, 22.52, 23.20, 23.63, 23.89, 24.23, 24.47, 24.76] },
+    { text: "Merry Christmas, please don't call", times: [26.25, 26.69, 28.10, 28.54, 28.99] },
+    { start: 30.70, end: 33.85 },
+    { text: "Just one ticket out of your heavy gaze", times: [33.85, 34.06, 34.53, 35.14, 35.36, 35.54, 36.14, 36.74] },
+    { text: "I want one ticket off of your carousel", times: [37.21, 37.39, 38.36, 38.80, 39.35, 39.63, 39.93, 40.30] },
+    { text: "I want one ticket out of your heavy gaze", times: [41.52, 41.76, 42.64, 43.06, 43.68, 43.94, 44.14, 44.74, 45.30] },
+    { text: "I want one ticket off of your carousel", times: [45.77, 45.95, 46.90, 47.35, 47.92, 48.18, 48.48, 48.90] },
+    { text: "Only, you should know that I died slow", times: [51.24, 51.74, 51.96, 52.45, 53.31, 53.84, 54.18, 54.53] },
+    { text: "Running through the halls of your haunted home", times: [55.96, 56.44, 56.76, 57.05, 57.66, 57.85, 58.18, 58.85] },
+    { text: "And the toughest part is that we both know", times: [59.80, 60.02, 60.25, 61.07, 61.95, 62.16, 62.43, 62.73, 63.23] },
+    { text: "What happened to you Why you're out on your own", times: [64.00, 64.46, 65.09, 65.34, 66.00, 66.45, 66.73, 67.03, 67.30, 67.65] },
+    { text: "Merry Christmas please don't call", times: [69.11, 69.57, 70.98, 71.43, 71.80] },
+    { text: "Merry Christmas I'm not yours at all", times: [73.44, 73.95, 74.74, 75.03, 75.29, 75.85, 76.04] },
+    { text: "Merry Christmas please don't call me", times: [77.55, 78.15, 79.57, 80.10, 80.57, 81.23] },
+    { text: "Please don't call me Please don't call me Please don't call me", times: [83.87, 84.32, 84.80, 85.56, 88.21, 88.77, 89.20, 89.74, 92.48, 92.90, 93.40, 93.98] },
+    { start: 97.00, end: 108.60 },
+  ],
+};
