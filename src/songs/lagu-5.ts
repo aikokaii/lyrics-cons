@@ -20,7 +20,7 @@ export const lagu5: Song = {
     { text: "I want one ticket off of your carousel", times: [37.21, 37.39, 38.36, 38.80, 39.35, 39.63, 39.93, 40.30] },
     { text: "I want one ticket out of your heavy gaze", times: [41.52, 41.76, 42.64, 43.06, 43.68, 43.94, 44.14, 44.74, 45.30] },
     { text: "I want one ticket off of your carousel", times: [45.77, 45.95, 46.90, 47.35, 47.92, 48.18, 48.48, 48.90] },
-    { text: "Only, you should know that I died slow", times: [51.24, 51.74, 51.96, 52.45, 53.31, 53.84, 54.18, 54.53] },
+    { text: "But you should know that I died slow", times: [51.24, 51.74, 51.96, 52.45, 53.31, 53.84, 54.18, 54.53] },
     { text: "Running through the halls of your haunted home", times: [55.96, 56.44, 56.76, 57.05, 57.66, 57.85, 58.18, 58.85] },
     { text: "And the toughest part is that we both know", times: [59.80, 60.02, 60.25, 61.07, 61.95, 62.16, 62.43, 62.73, 63.23] },
     { text: "What happened to you Why you're out on your own", times: [64.00, 64.46, 65.09, 65.34, 66.00, 66.45, 66.73, 67.03, 67.30, 67.65] },
