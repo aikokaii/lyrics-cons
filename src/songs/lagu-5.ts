@@ -14,7 +14,7 @@ export const lagu5: Song = {
     { text: "Running through the halls of your haunted home", times: [13.10, 13.56, 13.95, 14.21, 14.78, 15.02, 15.30, 16.06] },
     { text: "And the toughest part is that we both know", times: [17.16, 17.31, 17.47, 18.21, 19.04, 19.27, 19.54, 19.85, 20.34] },
     { text: "What happened to you Why you're out on your own", times: [21.16, 21.65, 22.21, 22.52, 23.20, 23.63, 23.89, 24.23, 24.47, 24.76] },
-    { text: "Merry Christmas, please don't call", times: [26.25, 26.69, 28.10, 28.54, 28.99] },
+    { text: "Merry Christmas please don't call", times: [26.25, 26.69, 28.10, 28.54, 28.99] },
     { start: 30.70, end: 33.85 },
     { text: "Just one ticket out of your heavy gaze", times: [33.85, 34.06, 34.53, 35.14, 35.36, 35.54, 36.14, 36.74] },
     { text: "I want one ticket off of your carousel", times: [37.21, 37.39, 38.36, 38.80, 39.35, 39.63, 39.93, 40.30] },
